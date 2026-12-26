@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.env*
+*.log
+*.jsonl
+incident-handoff*.md
+.DS_Store

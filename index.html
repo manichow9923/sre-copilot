@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SRE Copilot · Incident workspace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#192946;font:14px/1.5 system-ui,sans-serif}header,.row,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#101e36;color:white;padding:17px max(5%,calc((100% - 1140px)/2));font-size:18px;font-weight:650}header small{color:#86eaca;font:13px monospace}main{width:90%;max-width:1140px;margin:30px auto}.push{margin-left:auto}button,select,.upload{background:white;color:#253953;border:1px solid #cfdae7;border-radius:8px;font:600 13px system-ui;padding:10px 14px;cursor:pointer}button:hover,.upload:hover{border-color:#147668}.primary{background:#10695f;color:white;border-color:#10695f}h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1px}h2{font-size:16px;letter-spacing:-.25px}p,small{color:#5c6d84}section,article,details{background:white;border:1px solid #dce4ed;border-radius:13px;padding:20px;min-width:0}nav{margin:24px 0 16px}.cards,.grid{display:grid;gap:16px;margin-bottom:16px}.cards{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:1.35fr 1fr}strong{display:block;font-size:30px;letter-spacing:-1px}article{font-weight:600;color:#52647d}article strong{color:#172944}.hot{color:#bb4536}.pill{background:#fff1da;color:#87460a;padding:4px 9px;border-radius:6px;font-weight:650;font-size:12px}#chart{display:flex;gap:5px;height:165px;align-items:end;background:repeating-linear-gradient(to top,#e6ecf4 0 1px,transparent 1px 25%);margin:20px 0 8px}.bar{flex:1;max-width:80px;background:#24a894;border-radius:4px 4px 0 0;display:flex;flex-direction:column;overflow:hidden}.bad{background:#ed745f}.warn{background:#eab451}.legend{font-size:12px;color:#5c6d84}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}#finding{margin:16px 0 6px;font-weight:700;font-size:19px}li{padding:4px 0}ol{padding-left:20px}textarea,pre{width:100%;background:#101e36;color:#d4eef1;padding:15px;border-radius:8px;font:13px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere}textarea{height:160px}summary{cursor:pointer;font-weight:600}details{margin-bottom:16px}details p{margin:12px 0}table{width:100%;border-collapse:collapse;text-align:left;margin-top:12px;white-space:nowrap}td,th{border-top:1px solid #e5ebf3;padding:11px 8px;font-size:13px}th{color:#627087}#msg{color:#993320;margin:8px 0}#ai{white-space:pre-wrap;margin-top:12px}.scroll{overflow:auto}@media(max-width:780px){.cards{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}main{width:94%}article,section{padding:14px}.row .push,nav .push{margin-left:0}h1{font-size:24px}select{max-width:100%}}
+</style>
+<header><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#63e3c0"/><path d="M4 17h6l4-10 5 18 3-8h6" fill="none" stroke="#102438" stroke-width="2.5"/></svg>SRE Copilot<small class="push">● Local workspace</small></header>
+<main>
+<div class="row"><div><h1>Incident overview</h1><p id="source"></p></div><button class="push" id="report">View report</button><button class="primary" id="save">↓ Export Markdown</button></div>
+<nav><select id="scenario" aria-label="Sample incident"><option>Demo · Checkout timeouts</option><option>Demo · Consumer backlog</option><option>Demo · Rate limiting</option><option>Demo · Healthy traffic</option></select><button id="load">Load demo</button><select id="service" class="push" aria-label="Filter by service"></select><button id="open">Import logs</button></nav>
+<details id="input"><summary>Log input and format</summary><p>Paste Splunk results, Datadog Logs API JSON, JSON lines, a JSON array or key=value records. Use service, status, latency_ms, lag, message and an optional ISO timestamp. Use sanitized exports only. Limit 2 MB and 10,000 records.</p>
+<textarea id="logs" aria-label="Log data" placeholder="service=checkout status=504 latency_ms=2400 message=timeout"></textarea>
+<div class="row"><input type="file" id="file" accept=".json,.jsonl,.log,.txt"><button class="primary" id="run">Analyze logs</button></div><div role="alert" id="msg"></div></details>
+<div id="cards" class="cards"></div>
+<div class="grid"><section><div class="row"><h2 id="ct">Request distribution</h2><span class="push legend" id="key"></span></div><div id="chart"></div><div class="row legend"><span>First event</span><span class="push">Last event</span></div><p id="axis"></p></section>
+<section aria-live="polite"><div class="row"><h2>Investigation</h2><span class="pill push" id="flag"></span></div><div id="finding"></div><p id="why"></p><ol id="steps"></ol></section></div>
+<section><div class="row"><h2>Event evidence</h2><select class="push" id="filter" aria-label="Evidence type"><option>Signals only</option><option>All events</option><option>5xx</option><option>4xx</option></select></div><div class="scroll"><table><thead><tr><th>Record</th><th>Time</th><th>Service</th><th>Status</th><th>Latency (ms)</th><th>Lag</th><th>Signal</th></tr></thead><tbody id="events"></tbody></table></div><p id="count"></p></section>
+<br><details id="brief"><summary>Incident handoff and optional AI summary</summary><pre id="out"></pre><button id="ask">Summarize with Ollama</button><p id="ai" role="status"></p></details>
+<details><summary>Search a local runbook</summary><p>Paste sanitized Markdown or text. Search matches paragraphs by keyword, service and failure pattern. Only this tab can see the pasted text.</p>
+<textarea id="book" aria-label="Runbook text" placeholder="## Gateway timeout&#10;Compare dependency latency with the gateway deadline."></textarea>
+<div class="row"><input id="query" aria-label="Search keywords" placeholder="Optional keywords" style="padding:10px;max-width:100%"><button id="search">Find relevant steps</button></div><pre id="matches">No runbook searched.</pre></details>
+<p>Rule-based hypotheses require verification. No production changes are made.</p></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const rules={
+ timeout:['Upstream timeout','Compare gateway latency with dependency traces for the same requests.','Check connection pool saturation and recent timeout changes.'],
+ database:['Database connection failure','Check database availability, active connections and pool wait times.','Compare slow queries and connection errors with recent deployments.'],
+ limited:['Rate limiting','Check the 429 response headers and quota window.','Compare retry traffic by client and verify backoff behavior.'],
+ access:['Access failures','Compare affected routes and client versions.','Check identity provider health and recent policy changes.'],
+ server:['Server errors','Group failures by endpoint and deployment version.','Trace one failed request across its dependencies.'],
+ client:['Client request errors','Group requests by status and route.','Compare request validation with recent API changes.'],
+ backlog:['Kafka consumer backlog','Compare producer and consumer throughput per partition.','Check rebalances, stalled consumers and downstream write latency.'],
+ clear:['No matching failure pattern','Confirm the sample covers the incident window.','Check service objectives and missing telemetry before closing.']
+};
+function number(v){return v!=null&&String(v).trim()!==''&&['number','string'].includes(typeof v)&&Number.isFinite(+v)&&+v>=0?+v:null}
+function parse(raw){
+ if(new Blob([raw]).size>2000000)throw Error('Input exceeds 2 MB.');
+ let documentData;
+ if(raw.trim().startsWith('{')){try{documentData=JSON.parse(raw)}catch{}}
+ let data=documentData?.results??documentData?.data;
+ if(!Array.isArray(data))data=raw.trim().startsWith('[')?JSON.parse(raw):raw.split(/\r?\n/).filter(x=>x.trim()).map(line=>{
+ if(line.trim().startsWith('{')){try{return JSON.parse(line)}catch{return null}}
+ return Object.fromEntries([...line.matchAll(/([\w.]+)=("[^"]*"|\S+)/g)].map(m=>[m[1],m[2].replace(/^"|"$/g,'')]))
+ });
+ if(data.length>10000)throw Error('Input exceeds 10,000 records.');
+ let rows=[];
+ data.forEach((v,i)=>{
+ if(!v||typeof v!=='object')return;
+ if(v.result && typeof v.result==='object') v=v.result;
+ if(v.attributes && typeof v.attributes==='object'){
+   let attrs=v.attributes, fields=attrs.attributes||{};
+   v={...attrs,...fields,status:fields.http?.status_code??fields['http.status_code']??fields.status_code??fields.status};
+ }
+ if(v['http.status_code']!=null)v={...v,status:v['http.status_code']};
+ let status=number(v.status_code??v.http_status??v.status),lag=number(v.lag??v.consumer_lag),ms=number(v.latency_ms??v.duration_ms);
+ if(!Number.isInteger(status)||status<100||status>599)status=null;
+ if(status===null&&lag===null&&ms===null)return;
+ let msg=String(v.message??v.error??'');
+ let signal=lag>=1000?'backlog':status>=500?(/database|postgres|sql|connection pool/i.test(msg)?'database':status===504||/timeout|timed out/i.test(msg)?'timeout':'server'):status===429?'limited':[401,403].includes(status)?'access':status>=400?'client':'';
+ let time=String(v.timestamp??v.time??v._time??'').match(/\d\d:\d\d:\d\d/)?.[0]||'—';
+ rows.push({id:i+1,time,service:String(v.service||v.app||'unknown').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,60),status,lag,ms,signal});
+ });
+ if(!rows.length)throw Error('No supported records. Check field names. The previous result is still displayed.');
+ return {rows,skipped:data.length-rows.length};
+}
+function analyze(rows){
+ let req=rows.filter(r=>r.status!==null),server=req.filter(r=>r.status>=500).length,client=req.filter(r=>r.status>=400&&r.status<500).length;
+ let lat=rows.map(r=>r.ms).filter(n=>n!==null).sort((a,b)=>a-b),lag=rows.map(r=>r.lag).filter(n=>n!==null);
+ let groups={};for(let r of rows)if(r.signal)(groups[r.signal]??=[]).push(r.id);
+ let top=Object.keys(groups).sort((a,b)=>groups[b].length-groups[a].length)[0]||'clear';
+ return {requests:req.length,server,client,p95:lat[Math.ceil(lat.length*.95)-1]??null,peak:lag.length?Math.max(...lag):null,top,groups};
+}
+function demo(n){
+ return JSON.stringify(Array.from({length:120},(_,i)=>{
+ let time='10:'+String(10+Math.floor(i/6))+':'+String(i%6)+'0',bad=i>=42&&i<90&&i%3!==0;
+ if(n===1)return {service:'order-consumer',time,lag:Math.round(40+i*i*.72)};
+ return {time,service:i%3?'checkout':'catalog',status:n===0&&bad?504:n===2&&bad?429:200,latency_ms:n===0&&bad?2300+i:80+i*13%100};
+ }));
+}
+let dataset,rows,summary,source,revision=0;
+function ingest(raw,label){
+ let result=parse(raw);
+ dataset=result;source=label;
+ $('service').replaceChildren(new Option('All services',''),...[...new Set(result.rows.map(r=>r.service))].map(s=>new Option(s,s)));
+ $('msg').textContent='';$('input').open=false;render();
+}
+function render(){
+ revision++;$('matches').textContent='Search again for this selection.';$('ai').textContent='';
+ rows=dataset.rows.filter(r=>!$('service').value||r.service===$('service').value);
+ let a=summary=analyze(rows),[title,...steps]=rules[a.top],refs=a.groups[a.top]||[];
+ $('source').textContent=source+' · '+rows.length+' events in input order · '+dataset.skipped+' skipped on import';
+ let metrics=[['HTTP requests',a.requests],['5xx errors',a.requests?a.server+' ('+(100*a.server/a.requests).toFixed(1)+'%)':'—'],['4xx errors',a.requests?a.client:'—'],['P95 latency',a.p95===null?'—':a.p95+' ms']];
+ if(a.peak!==null)metrics[a.requests?3:0]=['Peak lag',a.peak];
+ $('cards').replaceChildren(...metrics.map(([k,v],i)=>{let el=document.createElement('article');el.textContent=k;let b=document.createElement('strong');b.textContent=v;if((i===1&&a.server)||(i===2&&a.client))b.className='hot';el.append(b);return el}));
+ $('flag').textContent=refs.length?'Hypothesis':'Review';
+ $('finding').textContent=title;
+ $('why').textContent=refs.length?refs.length+' matching events'+(a.top==='backlog'?' at lag ≥ 1,000':'')+'. Records '+refs.slice(0,5).join(', ')+(refs.length>5?'…':'.'):'No HTTP errors or lag ≥ 1,000 detected in this selection.';
+ $('steps').replaceChildren(...steps.map(s=>{let li=document.createElement('li');li.textContent=s;return li}));
+ let lag=a.peak!==null&&(!a.requests||a.top==='backlog'),size=Math.ceil(rows.length/30),bars=[];
+ for(let i=0;i<rows.length;i+=size){
+ let g=rows.slice(i,i+size),v=lag?[Math.max(...g.map(r=>r.lag||0)),0,0]:[g.filter(r=>r.status&&r.status<400).length,g.filter(r=>r.status>=400&&r.status<500).length,g.filter(r=>r.status>=500).length];bars.push(v);
+ }
+ let sum=v=>v.reduce((x,y)=>x+y,0),max=Math.max(1,...bars.map(sum));
+ $('ct').textContent=lag?'Consumer lag':'HTTP responses';
+ $('axis').textContent='Up to '+size+' events per bar · Scale 0–'+max+(lag?' messages':' requests');
+ $('key').innerHTML=lag?'Peak per group':'<span class="dot" style="background:#24a894"></span>1–3xx　<span class="dot warn"></span>4xx　<span class="dot bad"></span>5xx';
+ $('chart').replaceChildren(...bars.map((v,i)=>{let b=document.createElement('div');b.className='bar';b.style.height=100*sum(v)/max+'%';b.title='Group '+(i+1)+(lag?' · Peak '+v[0]:' · 1–3xx / 4xx / 5xx: '+v.join(' / '));for(let j of [2,1]){let s=document.createElement('div');s.className=j===2?'bad':'warn';s.style.height=100*v[j]/(sum(v)||1)+'%';b.append(s)}return b}));
+ $('filter').selectedIndex=refs.length?0:1;table();
+ $('out').textContent=['# Incident handoff',source+' | '+($('service').value||'All services')+' | '+rows.length+' events | '+dataset.skipped+' skipped','',...metrics.map(x=>x.join(': ')),'','## Leading hypothesis (unconfirmed)',title,$('why').textContent,'',...Object.entries(a.groups).map(([k,v])=>rules[k][0]+' — '+v.length+' events, sample IDs '+v.slice(0,6).join(', ')),'','## Checks',...steps.map(s=>'- [ ] '+s),'','## Meeting notes','Impact: pending verification','Owner: ','Next update: ','Decision: '].join('\n');
+}
+function table(){
+ let i=$('filter').selectedIndex,events=rows.filter(r=>[r.signal,true,r.status>=500,r.status>=400&&r.status<500][i]);
+ $('events').replaceChildren(...events.slice(0,100).map(r=>{let tr=document.createElement('tr');for(let val of [r.id,r.time,r.service,r.status,r.ms,r.lag,r.signal?rules[r.signal][0]:'—']){let td=document.createElement('td');td.textContent=val??'—';tr.append(td)}return tr}));
+ $('count').textContent='Showing '+Math.min(events.length,100)+' of '+events.length+' matches';
+}
+$('filter').onchange=table;$('service').onchange=render;
+$('load').onclick=()=>{let n=$('scenario').selectedIndex;$('logs').value='';$('file').value='';ingest(demo(n),$('scenario').value)};
+$('open').onclick=()=>{$('input').open=true;$('logs').focus()};
+$('file').onchange=async()=>{let f=$('file').files[0];if(!f)return;$('logs').value='';if(f.size>2000000){$('msg').textContent='File exceeds 2 MB.';return}$('logs').value=await f.text();$('msg').textContent='Ready to analyze.'};
+$('run').onclick=()=>{try{ingest($('logs').value,'Imported logs')}catch(e){$('msg').textContent=e instanceof SyntaxError?'Invalid JSON array. Previous result retained.':e.message}};
+$('report').onclick=()=>{$('brief').open=true;$('brief').scrollIntoView()};
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('out').textContent],{type:'text/markdown'}));a.download='incident-handoff.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('ask').onclick=async()=>{
+ let rev=revision;
+ if(!['localhost','127.0.0.1'].includes(location.hostname)){$('ai').textContent='Start the optional local server described in README.md to use Ollama.';return}
+ $('ai').textContent='Summarizing locally…';
+ try{let {requests,server,client,p95,peak,top}=summary;
+ let response=await fetch('/summary',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requests,server,client,p95,peak,top})});
+ if(!response.ok)throw Error();let data=await response.json();if(rev===revision)$('ai').textContent='AI draft · Verify before sharing\n'+data.summary;
+ }catch{if(rev===revision)$('ai').textContent='Summary unavailable. Check the local server, Ollama and model settings.'}
+};
+$('search').onclick=()=>{
+ const words=s=>s.toLowerCase().match(/[a-z0-9_]+/g)||[];
+ const terms=new Set(words($('query').value||[summary.top,rules[summary.top][0],$('service').value,...Object.keys(summary.groups)].join(' ')));
+ const hits=$('book').value.slice(0,200000).split(/\n\s*\n|(?=^## )/m).map((body,i)=>{
+   const score=[...new Set(words(body))].filter(w=>terms.has(w)).length;
+   return {body,i,score};
+ }).filter(x=>x.score).sort((a,b)=>b.score-a.score).slice(0,3);
+ $('matches').textContent=hits.map(x=>'Section '+(x.i+1)+' · '+x.score+' matched terms\n'+x.body.trim()).join('\n\n')||'No matching sections. Try another keyword.';
+};
+$('load').click();
+</script></html>
